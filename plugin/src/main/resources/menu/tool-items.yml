@@ -3,7 +3,7 @@
 #   custom_model_data: 12345
 items:
   EASEL:
-    material: OAK_FENCE
+    material: ARMOR_STAND
     display_name: "Easel"
     lore:
       - "§b§oSit at me!"

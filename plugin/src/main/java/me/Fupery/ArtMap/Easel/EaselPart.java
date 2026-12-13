@@ -7,7 +7,6 @@ import static org.bukkit.entity.EntityType.ITEM_FRAME;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
-import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.Sign;
 import org.bukkit.block.data.type.WallSign;
@@ -16,13 +15,11 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.ItemFrame;
 
-import me.Fupery.ArtMap.api.Config.Lang;
-
 /** Represents a part of an easel object */
 public enum EaselPart {
-	STAND(ARMOR_STAND, 0.4, -1, true, Material.OAK_FENCE), FRAME(ITEM_FRAME, 1, 0, false, null), SIGN(ARMOR_STAND, 0, 0, false, null), SEAT(ARMOR_STAND,
+	STAND(ARMOR_STAND, 0.4, -1, true), FRAME(ITEM_FRAME, 1, 0, false), SIGN(ARMOR_STAND, 0, 0, false), SEAT(ARMOR_STAND,
 			ArtMap.instance().getBukkitVersion().getVersion().getSeatXOffset(), ArtMap.instance().getBukkitVersion().getVersion().getSeatYOffset(),
-			true, null), MARKER(ARMOR_STAND, SEAT.modifier, 0, true, null);
+			true), MARKER(ARMOR_STAND, SEAT.modifier, 0, true);
 
 	public static final String ARBITRARY_SIGN_ID = "*{=}*";
 	public static final String EASEL_ID = "Easel";
@@ -32,18 +29,11 @@ public enum EaselPart {
 	final double modifier;
 	final double heightOffset;
 	final boolean centred;
-	final Material blockType;
-
 	EaselPart(EntityType entityType, double modifier, double heightOffset, boolean centred) {
-		this(entityType, modifier, heightOffset, centred, null);
-	}
-
-	EaselPart(EntityType entityType, double modifier, double heightOffset, boolean centred, Material blockType) {
 		this.entityType = entityType;
 		this.modifier = modifier;
 		this.heightOffset = heightOffset;
 		this.centred = centred;
-		this.blockType = blockType;
 	}
 
 	public static EaselPart getPartType(Entity entity) {
@@ -60,25 +50,12 @@ public enum EaselPart {
 		return null;
 	}
 
-	public static EaselPart getPartType(Block block) {
-		return block != null && block.getType() == Material.OAK_FENCE ? STAND : null;
-	}
-
-	public Material getBlockType() {
-		return blockType;
-	}
-
-	/** The oak-fence base block, directly below the easel sign. */
+	/** The lower fence block of an easel placed with the fence design. */
 	public static Location getBaseLocation(Location easelLocation) {
 		return easelLocation == null ? null : easelLocation.clone().subtract(0, 1, 0);
 	}
 
-	/** The easel sign location for a clicked base block. */
-	public static Location getEaselLocationFromBase(Location baseLocation) {
-		return baseLocation == null ? null : baseLocation.clone().add(0, 1, 0).getBlock().getLocation();
-	}
-
-	/** The block under the seated painter, where the easel's Oak Slab foot belongs. */
+	/** The oak slab position of an easel placed with the fence design. */
 	public static Location getSeatSlabLocation(Location easelLocation, BlockFace facing) {
 		if (easelLocation == null || facing == null) return null;
 		Location seat = SEAT.getPartPos(easelLocation, facing);
@@ -138,14 +115,6 @@ public enum EaselPart {
 			sign.setLine(3, ARBITRARY_SIGN_ID);
 			sign.update(true, false);
 
-		} else if (blockType != null) {
-			Location base = getBaseLocation(easelLocation);
-			base.getBlock().setType(blockType);
-			easelLocation.getBlock().setType(blockType);
-			Location seatSlab = getSeatSlabLocation(easelLocation, facing);
-			if (seatSlab != null) seatSlab.getBlock().setType(BASE_MATERIAL);
-			return null;
-
 		} else {
 			Location partPos = getPartPos(easelLocation, facing);
 
@@ -168,8 +137,6 @@ public enum EaselPart {
 					ItemFrame frame = (ItemFrame) entity;
 					frame.setFacingDirection(facing, true);
 					frame.setCustomNameVisible(false);
-					// Marks the frame as ours so ordinary item frames on player-built
-					// oak fences are not mistaken for easels after a restart.
 					frame.setCustomName(EASEL_ID);
 					return frame;
 

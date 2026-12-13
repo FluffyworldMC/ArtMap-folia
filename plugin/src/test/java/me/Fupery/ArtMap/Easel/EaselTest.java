@@ -185,8 +185,11 @@ public class EaselTest extends PluginTestSupport {
 
         assertNotNull(easel);
         assertEquals(wallSign, blockType, "the sign block was placed");
-        assertEquals(Material.OAK_FENCE, baseType, "the oak-fence base was placed");
+        assertEquals(Material.AIR, baseType, "the lower block stays empty");
         assertEquals(EaselPart.ARBITRARY_SIGN_ID, signLines[3]);
+        assertNotNull(theStand());
+        verify(theStand()).setBasePlate(false);
+        verify(baseBlock, never()).setType(any(Material.class));
         assertNotNull(theFrame());
         assertEquals(BlockFace.NORTH, easel.getFacing());
         assertSame(easel, ArtMap.instance().getEasels().get(origin));
@@ -208,7 +211,7 @@ public class EaselTest extends PluginTestSupport {
     @DisplayName("an easel is found again from any of its parts, from the registry or from the world")
     public void foundFromParts() {
         Easel easel = Easel.spawnEasel(origin, BlockFace.SOUTH);
-        Location standLoc = new Location(world, 10, 64, 10);
+        Location standLoc = theStand().getLocation();
         Location frameLoc = theFrame().getLocation();
 
         assertSame(easel, Easel.getEasel(standLoc, EaselPart.STAND));
@@ -239,6 +242,24 @@ public class EaselTest extends PluginTestSupport {
         frame(new Location(world, 10, 65, 11));
         assertNull(Easel.getEasel(new Location(world, 10, 65, 11), EaselPart.FRAME));
         assertTrue(ArtMap.instance().getEasels().isEmpty());
+    }
+
+    @Test
+    @DisplayName("an existing fence easel can be picked up and drops the armor stand item")
+    public void oldFenceEaselCanBePickedUp() {
+        baseType = Material.OAK_FENCE;
+        blockType = Material.OAK_FENCE;
+        ItemFrame frame = frame(new Location(world, 10, 65, 11));
+        frame.setCustomName(EaselPart.EASEL_ID);
+
+        Easel easel = Easel.getEaselFromBase(new Location(world, 10, 64, 10));
+        assertNotNull(easel);
+        easel.breakEasel();
+
+        assertEquals(Material.AIR, baseType);
+        assertEquals(Material.AIR, blockType);
+        verify(world).dropItemNaturally(eq(origin), org.mockito.ArgumentMatchers.argThat(
+                item -> item.getType() == Material.ARMOR_STAND));
     }
 
     @Test
@@ -289,12 +310,12 @@ public class EaselTest extends PluginTestSupport {
 
         assertTrue(easel.seatUser(painter));
         long stands = entities.stream().filter(e -> e instanceof ArmorStand).count();
-        assertEquals(2, stands, "seat and marker");
+        assertEquals(3, stands, "stand, seat and marker");
         assertTrue(easel.isBeingUsed());
 
         easel.removeUser();
         assertFalse(easel.isBeingUsed());
-        assertEquals(0, entities.stream().filter(e -> e instanceof ArmorStand).count(), "seat and marker removed");
+        assertEquals(1, entities.stream().filter(e -> e instanceof ArmorStand).count(), "only the visible stand remains");
 
         // A painter the handler no longer tracks is not really seated.
         assertTrue(easel.seatUser(painter));
@@ -373,6 +394,7 @@ public class EaselTest extends PluginTestSupport {
         easel.breakEasel();
 
         assertEquals(Material.AIR, blockType);
+        verify(baseBlock, never()).setType(any(Material.class));
         assertTrue(entities.isEmpty());
         verify(world).dropItemNaturally(eq(origin), any(ItemStack.class));
         assertFalse(ArtMap.instance().getEasels().containsKey(origin));

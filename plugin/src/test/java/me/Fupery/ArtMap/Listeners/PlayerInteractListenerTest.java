@@ -230,7 +230,10 @@ public class PlayerInteractListenerTest extends PluginTestSupport {
         listener.onPlayerInteractEvent(event);
 
         verify(event).setCancelled(true);
-        verify(block, org.mockito.Mockito.atLeastOnce()).setType(Material.OAK_FENCE);
+        verify(world).spawnEntity(org.mockito.ArgumentMatchers.any(Location.class),
+                org.mockito.ArgumentMatchers.eq(org.bukkit.entity.EntityType.ARMOR_STAND));
+        verify(block).setType(ArtMap.instance().getBukkitVersion().getVersion().getWallSign());
+        verify(block, never()).setType(Material.OAK_SLAB);
     }
 
     private static void removeEaselFromHand(Player p) throws Exception {
@@ -241,7 +244,7 @@ public class PlayerInteractListenerTest extends PluginTestSupport {
 
     private static org.bukkit.inventory.ItemStack easelStack(int amount) {
         org.bukkit.inventory.ItemStack real = ArtMaterial.EASEL.getItem();
-        org.bukkit.inventory.ItemStack stack = item(Material.OAK_FENCE);
+        org.bukkit.inventory.ItemStack stack = item(Material.ARMOR_STAND);
         when(stack.hasItemMeta()).thenReturn(true);
         when(stack.getItemMeta()).thenReturn(real.getItemMeta());
         when(stack.getAmount()).thenReturn(amount);

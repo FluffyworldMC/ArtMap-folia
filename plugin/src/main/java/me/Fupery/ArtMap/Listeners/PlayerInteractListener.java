@@ -22,7 +22,6 @@ import me.Fupery.ArtMap.api.Config.Lang;
 import me.Fupery.ArtMap.api.Exception.ArtMapException;
 import me.Fupery.ArtMap.Easel.Easel;
 import me.Fupery.ArtMap.Easel.EaselEffect;
-import me.Fupery.ArtMap.Easel.EaselPart;
 import me.Fupery.ArtMap.IO.MapArt;
 import me.Fupery.ArtMap.Recipe.ArtMaterial;
 import me.Fupery.ArtMap.Utils.ItemUtils;
@@ -87,16 +86,8 @@ class PlayerInteractListener implements RegisteredListener {
         }
         BlockFace facing = getFacing(player);
         Location frameBlock = new LocationHelper(easelLocation).shiftTowards(facing);
-        Location seatSlab = EaselPart.getSeatSlabLocation(easelLocation, facing);
-        if (seatSlab != null && !compat.checkBuildAllowed(player, seatSlab)) {
-            Lang.ActionBar.NO_PERM_ACTION.send(player);
-            EaselEffect.USE_DENIED.playEffect(baseLocation);
-            return;
-        }
-
         if (!baseLocation.getBlock().isEmpty() || !easelLocation.getBlock().isEmpty()
                 || !frameBlock.getBlock().isEmpty()
-                || (seatSlab != null && !seatSlab.getBlock().isEmpty())
                 || Easel.checkForEasel(easelLocation)) {
             Lang.ActionBar.INVALID_POS.send(player);
             EaselEffect.USE_DENIED.playEffect(baseLocation);
@@ -104,13 +95,11 @@ class PlayerInteractListener implements RegisteredListener {
         }
         Easel easel = Easel.spawnEasel(easelLocation, facing);
 
-        // remove 1 easel from either hand
-        removeEaselFromHandle(player);
-
         if (easel == null) {
             Lang.ActionBar.INVALID_POS.send(player);
             EaselEffect.USE_DENIED.playEffect(baseLocation);
         } else {
+            removeEaselFromHandle(player);
             EaselEffect.SPAWN.playEffect(new LocationHelper(baseLocation).shiftTowards(facing, .5));
         }
     }

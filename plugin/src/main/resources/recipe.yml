@@ -21,7 +21,7 @@ EASEL:
     t: STRING
     f: ITEM_FRAME
     l: LEATHER
-    a: OAK_FENCE
+    a: ARMOR_STAND
   SHAPE:
     - "*s*"
     - "tft"

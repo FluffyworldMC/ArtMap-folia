@@ -56,15 +56,10 @@ public class Easel {
      */
     public static Easel spawnEasel(Location location, BlockFace facing) {
         Easel easel = new Easel(location, false);
-        easel.place(location, facing);
-
-        if (easel.exists()) {
-            ArtMap.instance().getEasels().put(easel.getLocation(), easel);
-            easel.spawned.set(true);
-            return easel;
-        }
-        easel.breakEasel();
-        return null;
+        if (!easel.place(facing)) return null;
+        easel.spawned.set(true);
+        ArtMap.instance().getEasels().put(location, easel);
+        return easel;
     }
 
     /**
@@ -75,29 +70,18 @@ public class Easel {
      * @return A reference to the part's easel, or null if none can be found.
      */
     public static Easel getEasel(Location partLocation, EaselPart part) {
-        if (part == EaselPart.STAND && partLocation.getBlock().getType() == Material.OAK_FENCE) {
-            return getEaselFromBase(partLocation);
-        }
         Location easelLocation = part.getEaselPos(partLocation, EaselPart.getFacing(partLocation.getYaw()));
-
-        if (ArtMap.instance().getEasels().containsKey(easelLocation)) {
-            return ArtMap.instance().getEasels().get(easelLocation);
-        }
-        Easel easel = new Easel(easelLocation, true);
-        easel.spawned.set(true);
-        if (easel.isPlacedEasel()) {
-            ArtMap.instance().getEasels().put(easel.getLocation(), easel);
-            return easel;
-        }
-        return null;
+        return findEaselAt(easelLocation);
     }
 
-    /** Finds the easel whose oak-fence base was clicked. */
+    /** Finds an existing fence-style easel from one of its fence blocks. */
     public static Easel getEaselFromBase(Location baseLocation) {
-        if (baseLocation == null) return null;
-        Easel easel = findEaselAt(baseLocation.getBlock().getLocation());
+        if (baseLocation == null || baseLocation.getBlock().getType() != Material.OAK_FENCE) return null;
+        Location blockLocation = baseLocation.getBlock().getLocation();
+        Easel easel = findEaselAt(blockLocation);
         if (easel != null) return easel;
-        return findEaselAt(baseLocation.clone().add(0, 1, 0).getBlock().getLocation());
+        Location above = blockLocation.clone().add(0, 1, 0);
+        return above.getBlock().getType() == Material.OAK_FENCE ? findEaselAt(above) : null;
     }
 
     private static Easel findEaselAt(Location easelLocation) {
@@ -105,7 +89,6 @@ public class Easel {
         if (existing != null) return existing;
 
         Easel easel = new Easel(easelLocation, true);
-        easel.spawned.set(true);
         if (easel.isPlacedEasel()) {
             ArtMap.instance().getEasels().put(easel.getLocation(), easel);
             return easel;
@@ -129,37 +112,24 @@ public class Easel {
         return false;
     }
 
-    private void place(Location location, BlockFace facing) {
-        if (exists())
-            breakEasel();
-        EaselPart.STAND.spawn(location, facing);
-        frame.spawn(location, facing);
-        spawned.set(true);
-    }
-
-    private boolean exists() {
-        if (!spawned.get())
-            return false;
-        Collection<Entity> entities = getNearbyEntities();
-        if ((hasBaseBlocks() || (hasSign() && stand.exists(entities))) && frame.exists(entities)) {
-            return true;
-        }
-        spawned.set(false);
+    private boolean place(BlockFace facing) {
+        ArmorStand placedStand = stand.spawn(location, facing);
+        if (placedStand == null) return false;
+        EaselPart.SIGN.spawn(location, facing);
+        if (frame.spawn(location, facing) != null) return true;
+        placedStand.remove();
+        if (hasSign()) location.getBlock().setType(Material.AIR);
         return false;
     }
 
-    /**
-     * A complete easel the plugin placed, rather than player-built oak fences that
-     * merely look like one. New easels carry {@link EaselPart#EASEL_ID} on their
-     * item frame; easels placed before frames were tagged are recognised by their
-     * oak-slab seat and tagged on the spot.
-     */
     private boolean isPlacedEasel() {
-        if (!exists()) return false;
-        if (hasSign()) return true;
-        ItemFrame iFrame = frame.get();
+        Collection<Entity> entities = getNearbyEntities();
+        ItemFrame iFrame = frame.get(entities);
         if (iFrame == null) return false;
+        if (hasSign()) return stand.exists(entities);
+        if (!hasBaseBlocks()) return false;
         if (EaselPart.EASEL_ID.equals(iFrame.getCustomName())) return true;
+        // Fence easels placed before the frame was tagged have an oak slab under the seat.
         if (!hasSeatSlab()) return false;
         // Tag on the frame's own region thread; the caller may be handling a
         // neighbour block on another thread under Folia.
@@ -241,22 +211,23 @@ public class Easel {
         ArtMap.instance().getScheduler().SYNC.run(location, () -> {
             try {
                 final Collection<Entity> entities = getNearbyEntities();
-                Location seatSlab = EaselPart.getSeatSlabLocation(location, getFacing());
+                boolean hadBase = hasBaseBlocks();
+                Location seatSlab = hadBase ? EaselPart.getSeatSlabLocation(location, getFacing()) : null;
                 if (frame.exists(entities)) {
                     removeItem();
                     frame.remove(entities);
                 }
-                boolean hadBase = hasBaseBlocks();
-                location.getBlock().setType(Material.AIR);
                 if (hadBase) {
+                    location.getBlock().setType(Material.AIR);
                     EaselPart.getBaseLocation(location).getBlock().setType(Material.AIR);
+                } else if (hasSign()) {
+                    location.getBlock().setType(Material.AIR);
                 }
                 if (seatSlab != null && seatSlab.getBlock().getType() == EaselPart.BASE_MATERIAL) {
                     seatSlab.getBlock().setType(Material.AIR);
                 }
                 EaselEffect.BREAK.playEffect(getCentreLocation());
-                boolean removedLegacyStand = stand.remove(entities);
-                if (hadBase || removedLegacyStand) {
+                if (hadBase || stand.remove(entities)) {
                     location.getWorld().dropItemNaturally(location, ArtMaterial.EASEL.getItem());
                 }
                 ArtMap.instance().getEasels().remove(location);

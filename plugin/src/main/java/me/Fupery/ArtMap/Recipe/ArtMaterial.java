@@ -1,5 +1,6 @@
 package me.Fupery.ArtMap.Recipe;
 
+import org.bukkit.ChatColor;
 import org.bukkit.Material;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.Recipe;
@@ -11,10 +12,12 @@ public enum ArtMaterial {
 
 	EASEL, CANVAS, MAP_ART, PAINT_BRUSH, COMPASS, COAL, FEATHER, PAINTBUCKET, SPONGE;
 
+    private static final String LEGACY_EASEL_KEY = ChatColor.AQUA.toString() + ChatColor.ITALIC + "ArtMap Easel";
+
     private CustomItem artItem;
 
     public static void setupRecipes() {
-        setupConfigured(EASEL, Material.OAK_FENCE, "EASEL");
+        setupConfigured(EASEL, Material.ARMOR_STAND, "EASEL");
         setupConfigured(CANVAS, Material.PAPER, "CANVAS");
         MAP_ART.artItem = new ArtItem.ArtworkItem(-1, "Artwork", null, null);
         setupConfigured(PAINT_BRUSH, Material.LEATHER_HORSE_ARMOR, "PAINT_BRUSH");
@@ -42,7 +45,7 @@ public enum ArtMaterial {
 
     public static ArtMaterial getCraftItemType(ItemStack item) {
         for (ArtMaterial material : values()) {
-            if (material.artItem.checkItem(item)) return material;
+            if (material.isValidMaterial(item)) return material;
         }
         return null;
     }
@@ -60,7 +63,10 @@ public enum ArtMaterial {
     }
 
     public boolean isValidMaterial(ItemStack item) {
-        return artItem.checkItem(item);
+        if (artItem.checkItem(item)) return true;
+        if (this != EASEL || item == null) return false;
+        return (item.getType() == Material.OAK_FENCE && ItemUtils.isArtkitItem(item))
+                || (item.getType() == Material.ARMOR_STAND && ItemUtils.hasKey(item, LEGACY_EASEL_KEY));
     }
 
     public Recipe getRecipe() {
