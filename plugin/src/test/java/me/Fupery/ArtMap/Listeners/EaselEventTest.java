@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -21,6 +22,8 @@ import me.Fupery.ArtMap.ArtMap;
 import me.Fupery.ArtMap.mocks.PluginTestSupport;
 
 import me.Fupery.ArtMap.Easel.Easel;
+import me.Fupery.ArtMap.Recipe.ArtItem;
+import me.Fupery.ArtMap.api.Config.Lang;
 import me.Fupery.ArtMap.Easel.EaselEffect;
 import me.Fupery.ArtMap.Easel.EaselEvent;
 import me.Fupery.ArtMap.api.Easel.ClickType;
@@ -46,6 +49,7 @@ public class EaselEventTest extends PluginTestSupport {
         // when() and thenReturn() makes Mockito report UnfinishedStubbing.
         ItemStack empty = item(Material.AIR);
         when(easel.getItem()).thenReturn(empty);
+        when(easel.mountCanvas(any())).thenReturn(true);
     }
 
     @Test
@@ -253,17 +257,44 @@ public class EaselEventTest extends PluginTestSupport {
     @DisplayName("an unsaved artwork is mounted as-is, an unknown one is refused")
     public void unsavedAndUnknownArtwork() throws Exception {
         mockDatabase();
-        artworkInHand(72);
+        player.getInventory().setItemInMainHand(mapWithView(72));
         when(database.getArtwork(72)).thenReturn(java.util.Optional.empty());
         when(database.containsUnsavedArtwork(72)).thenReturn(true);
         new EaselEvent(easel, ClickType.RIGHT_CLICK, player).callEvent();
-        verify(easel).mountCanvas(any());
+        verify(easel).mountCanvas(argThat(canvas -> canvas.getMapId() == 72));
 
-        artworkInHand(73);
+        player.getInventory().setItemInMainHand(mapWithView(73));
         when(database.getArtwork(73)).thenReturn(java.util.Optional.empty());
         when(database.containsUnsavedArtwork(73)).thenReturn(false);
         new EaselEvent(easel, ClickType.RIGHT_CLICK, player).callEvent();
         verify(easel).playEffect(EaselEffect.USE_DENIED);
+    }
+
+    @Test
+    @DisplayName("an unfinished canvas can be moved before it has a database entry")
+    public void unfinishedCanvasWithoutDatabaseEntry() throws Exception {
+        mockDatabase();
+        ItemStack draft = mapWithView(75, ArtItem.tag(Lang.UNFINISHED_TAG), "by someone");
+        player.getInventory().setItemInMainHand(draft);
+
+        new EaselEvent(easel, ClickType.RIGHT_CLICK, player).callEvent();
+
+        verify(easel).mountCanvas(argThat(canvas -> canvas.getMapId() == 75));
+        verify(player.getInventory()).removeItem(draft);
+    }
+
+    @Test
+    @DisplayName("a draft stays in the inventory if the frame cannot accept it")
+    public void failedDraftMountKeepsItem() throws Exception {
+        mockDatabase();
+        when(easel.mountCanvas(any())).thenReturn(false);
+        ItemStack draft = mapWithView(76, ArtItem.tag(Lang.UNFINISHED_TAG));
+        player.getInventory().setItemInMainHand(draft);
+
+        new EaselEvent(easel, ClickType.RIGHT_CLICK, player).callEvent();
+
+        verify(easel).mountCanvas(any());
+        verify(player.getInventory(), never()).removeItem(any(ItemStack.class));
     }
 
     @Test

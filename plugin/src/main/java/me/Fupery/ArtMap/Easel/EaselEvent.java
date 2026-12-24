@@ -4,9 +4,11 @@ import java.sql.SQLException;
 import java.util.Optional;
 import java.util.logging.Level;
 
+import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.MapMeta;
 
 import me.Fupery.ArtMap.ArtMap;
 import me.Fupery.ArtMap.api.Config.Lang;
@@ -90,44 +92,8 @@ public final class EaselEvent {
 				}
 				map.update(player);
 				mountCanvas(itemInHand, new Canvas(map,player.getName()));
-			} else if (ArtItem.isArtwork(itemInHand)) {
-				// Edit an artwork on the easel
-				ArtMap.instance().getScheduler().ASYNC.run(() -> {
-					Optional<MapArt> art;
-					int id;
-					boolean unsaved;
-					try {
-						id = ItemUtils.getMapID(itemInHand).orElseThrow(()-> new ArtMapException("Artwork does not have a mapview!"));
-						art = ArtMap.instance().getArtDatabase().getArtwork(id);
-						unsaved = ArtMap.instance().getArtDatabase().containsUnsavedArtwork(id);
-					} catch(Exception e) {
-						ArtMap.instance().getScheduler().SYNC.run(player, () -> player.sendMessage(Lang.EASEL_PLACE_ERROR.get()));
-						ArtMap.instance().getLogger().log(Level.SEVERE, "Error placing art on easel for edit!",e );
-						return;
-					}
-					ArtMap.instance().getScheduler().SYNC.run(player, () -> {
-						if (art.isPresent()) {
-							if (!player.getUniqueId().equals(art.get().getArtistPlayer().getUniqueId()) && !player.hasPermission("artmap.admin")) {
-								Lang.ActionBar.NO_EDIT_PERM.send(player);
-								easel.playEffect(EaselEffect.USE_DENIED);
-								return;
-							}
-							try {
-								Canvas canvas = new Canvas.CanvasCopy(art.get().getMap().cloneMap(), art.get());
-								mountCanvas(itemInHand, canvas);
-							} catch (Exception e) {
-								player.sendMessage(Lang.EASEL_PLACE_ERROR.get());
-								ArtMap.instance().getLogger().log(Level.SEVERE, "Error placing art on easel for edit!",e );
-							}
-						} else if ( unsaved ) {
-							Canvas canvas = new Canvas(id, player.getName());
-							mountCanvas(itemInHand, canvas);
-						} else {
-							Lang.ActionBar.NEED_CANVAS.send(player);
-							easel.playEffect(EaselEffect.USE_DENIED);
-						}
-					});
-				});
+			} else if (itemInHand.getType() == Material.FILLED_MAP && !ArtItem.isPreviewItem(itemInHand)) {
+				placeArtwork(itemInHand.clone());
 			} else {
 				Lang.ActionBar.NEED_CANVAS.send(player);
 				easel.playEffect(EaselEffect.USE_DENIED);
@@ -145,8 +111,78 @@ public final class EaselEvent {
 		}
 	}
 
+	private void placeArtwork(ItemStack item) {
+		boolean artwork = ArtItem.isArtwork(item);
+		boolean unfinished = ArtItem.isUnfinishedArtwork(item);
+		int id;
+		try {
+			Optional<Integer> mapId = ItemUtils.getMapID(item);
+			if (mapId.isEmpty() && !artwork) {
+				Lang.ActionBar.NEED_CANVAS.send(player);
+				easel.playEffect(EaselEffect.USE_DENIED);
+				return;
+			}
+			id = mapId.orElseThrow(() -> new ArtMapException("Artwork does not have a mapview!"));
+		} catch (ArtMapException e) {
+			player.sendMessage(Lang.EASEL_PLACE_ERROR.get());
+			ArtMap.instance().getLogger().log(Level.SEVERE, "Error reading canvas map ID.", e);
+			return;
+		}
+
+		String artist = unfinished
+				? Canvas.parseArtist(((MapMeta) item.getItemMeta()).getLore()).orElse(player.getName())
+				: player.getName();
+		var scheduler = ArtMap.instance().getScheduler();
+		scheduler.ASYNC.run(() -> {
+			Optional<MapArt> saved;
+			boolean draft;
+			try {
+				var database = ArtMap.instance().getArtDatabase();
+				saved = database.getArtwork(id);
+				draft = saved.isEmpty() && (unfinished || database.containsUnsavedArtwork(id));
+			} catch (SQLException e) {
+				scheduler.SYNC.run(player, () -> player.sendMessage(Lang.EASEL_PLACE_ERROR.get()));
+				ArtMap.instance().getLogger().log(Level.SEVERE, "Error looking up canvas.", e);
+				return;
+			}
+
+			scheduler.SYNC.run(player, () -> {
+				if (!item.equals(player.getInventory().getItemInMainHand())
+						|| (scheduler.isFolia() && !Bukkit.isOwnedByCurrentRegion(easel.getLocation()))
+						|| easel.isBeingUsed() || !easel.getItem().getType().isAir()) {
+					return;
+				}
+				if (draft) {
+					mountCanvas(item, new Canvas(id, artist));
+					return;
+				}
+				if (saved.isEmpty() || !artwork) {
+					Lang.ActionBar.NEED_CANVAS.send(player);
+					easel.playEffect(EaselEffect.USE_DENIED);
+					return;
+				}
+
+				MapArt art = saved.get();
+				if (!player.getUniqueId().equals(art.getArtist()) && !player.hasPermission("artmap.admin")) {
+					Lang.ActionBar.NO_EDIT_PERM.send(player);
+					easel.playEffect(EaselEffect.USE_DENIED);
+					return;
+				}
+				try {
+					mountCanvas(item, new Canvas.CanvasCopy(art.getMap().cloneMap(), art));
+				} catch (Exception e) {
+					player.sendMessage(Lang.EASEL_PLACE_ERROR.get());
+					ArtMap.instance().getLogger().log(Level.SEVERE, "Error placing art on easel for edit!", e);
+				}
+			});
+		});
+	}
+
 	private void mountCanvas(ItemStack itemInHand, Canvas canvas) {
-		easel.mountCanvas(canvas);
+		if (!easel.mountCanvas(canvas)) {
+			player.sendMessage(Lang.EASEL_PLACE_ERROR.get());
+			return;
+		}
 		ItemStack removed = itemInHand.clone();
 		removed.setAmount(1);
 		player.getInventory().removeItem(removed);

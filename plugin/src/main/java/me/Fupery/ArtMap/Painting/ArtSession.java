@@ -73,6 +73,7 @@ public class ArtSession implements IArtSession {
         this.easel = easel;
         this.player = player;
         this.artkit = new ArtkitState();
+        ArtMap.instance().getArtDatabase().restoreMap(map, true, false);
         canvas = new CanvasRenderer(map, yawOffset);
         currentBrush = null;
         lastStroke = System.currentTimeMillis();
@@ -99,7 +100,6 @@ public class ArtSession implements IArtSession {
 
         // Run tasks
         try {
-            ArtMap.instance().getArtDatabase().restoreMap(map, true, false);
             ArtMap.instance().getScheduler().SYNC.runLater(player, () -> {
                 if (player.getVehicle() != null)
                     Lang.ActionBar.PAINTING.send(player);
@@ -349,7 +349,7 @@ public class ArtSession implements IArtSession {
         hotbar[9] = player.getInventory().getItemInOffHand();
         artkitHotbars.put(player.getUniqueId(), hotbar);
         // clear item on cursor
-        player.getOpenInventory().setCursor(null);
+        player.setItemOnCursor(null);
         
         player.getInventory().setContents(inventory);
         inventory = null;
@@ -377,11 +377,14 @@ public class ArtSession implements IArtSession {
     }
 
     public void end(Player player) throws SQLException, IOException {
-        // isolate dismount housekeeping from the save so it can't block persisting
+        active = false;
         try {
-            //player.leaveVehicle();
-            teleportAsync(player, player.getLocation().add(0, 0.25, 0));
             removeKit(player);
+        } catch (Exception e) {
+            ArtMap.instance().getLogger().log(Level.SEVERE, "Error restoring inventory after painting.", e);
+        }
+        try {
+            // Removing the seat dismounts the player, including during logout on region-threaded servers.
             easel.removeUser();
         } catch (Exception e) {
             ArtMap.instance().getLogger().log(Level.SEVERE, "Error dismounting player from easel.", e);
@@ -389,34 +392,25 @@ public class ArtSession implements IArtSession {
         try {
             canvas.stop();
             persistMap(true);
-            active = false;
         } catch (Exception e) {
             player.sendMessage(Lang.EASEL_SAVE_ERROR.get());
             ArtMap.instance().getLogger().log(Level.SEVERE, "Error saving painting on easel.", e);
         }
-        // todo map renderer getting killed after save
     }
 
     public void persistMap(boolean resetRenderer) throws SQLException, IOException, NoSuchFieldException,
             IllegalAccessException {
-        if (!dirty) return; //no caching required
+        if (!dirty && !resetRenderer) return;
         byte[] mapData = canvas.getMap();
         map.setMap(mapData, resetRenderer);
-        ArtMap.instance().getArtDatabase().saveInProgressArt(this.map, mapData);
-        dirty = false;
+        if (dirty) {
+            ArtMap.instance().getArtDatabase().saveInProgressArt(map, mapData);
+            dirty = false;
+        }
     }
 
     public boolean isActive() {
         return active;
-    }
-
-    private static void teleportAsync(Player player, org.bukkit.Location location) {
-        try {
-            java.lang.reflect.Method method = player.getClass().getMethod("teleportAsync", org.bukkit.Location.class);
-            method.invoke(player, location);
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            player.teleport(location);
-        }
     }
 
     void setActive(boolean active) {

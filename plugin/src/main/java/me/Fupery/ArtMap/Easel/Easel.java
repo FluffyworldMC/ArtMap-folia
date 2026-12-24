@@ -161,14 +161,20 @@ public class Easel {
      *
      * @param canvas The canvas that will be placed on the easel.
      */
-    public void mountCanvas(Canvas canvas) {
+    public boolean mountCanvas(Canvas canvas) {
+        ItemFrame itemFrame = frame.get();
+        if (!spawned.get() || itemFrame == null || !itemFrame.isValid()) return false;
         try {
             removeItem();
-            setItem(canvas.getEaselItem());
-            EaselEffect.MOUNT_CANVAS.playEffect(getCentreLocation());
+            ItemStack item = canvas.getEaselItem();
+            if (item == null || item.getType() != Material.FILLED_MAP) return false;
+            itemFrame.setItem(item);
         } catch (Exception e) {
             ArtMap.instance().getLogger().log(Level.SEVERE, "Error placing canvas!", e);
+            return false;
         }
+        EaselEffect.MOUNT_CANVAS.playEffect(getCentreLocation());
+        return true;
     }
 
     /**

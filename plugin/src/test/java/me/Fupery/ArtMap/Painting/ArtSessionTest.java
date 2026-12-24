@@ -326,9 +326,27 @@ public class ArtSessionTest extends PluginTestSupport {
         assertFalse(session.isActive());
         assertFalse(session.isInArtKit());
         assertEquals(Material.STONE, player.getInventory().getItem(3).getType());
-        verify(player).teleport(any(Location.class));
+        verify(player, never()).teleport(any(Location.class));
+        verify(player, never()).teleportAsync(any(Location.class));
         verify(easel).removeUser();
         verify(player, never()).sendMessage(anyString());
         assertTrue(db.getArtworkCompressedMap(map.getMapId()).isPresent(), "the painting was persisted");
+        assertTrue(map.getMap().getRenderers().stream().anyMatch(GenericMapRenderer.class::isInstance),
+                "a draft remains visible even when the session ended without another stroke");
+    }
+
+    @Test
+    @DisplayName("resuming a draft loads its stored pixels before the renderer starts")
+    public void resumeRestoresStoredDraft() throws Exception {
+        byte[] draft = map.readData();
+        Arrays.fill(draft, (byte) 18);
+        db.saveInProgressArt(map, draft);
+
+        ArtSession resumed = new ArtSession(player, easel, new Map(map.getMapId()), 0);
+        assertTrue(resumed.start(player));
+        resumed.end(player);
+
+        assertEquals((byte) 18, centrePixel());
+        assertEquals((byte) 18, db.getArtworkCompressedMap(map.getMapId()).orElseThrow().decompressMap()[0]);
     }
 }
